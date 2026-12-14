@@ -1,0 +1,799 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NEON PONG</title>
+
+<style>
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: #070b17;
+  color: white;
+  font-family: Arial, sans-serif;
+  text-align: center;
+  overflow-x: hidden;
+}
+
+h1 {
+  font-size: clamp(38px, 8vw, 65px);
+  letter-spacing: 9px;
+  color: #00f7ff;
+  text-shadow: 0 0 12px #00f7ff, 0 0 35px #007cff;
+  margin: 30px 0 10px;
+}
+
+.subtitle {
+  color: #8999b9;
+  letter-spacing: 3px;
+  margin-bottom: 35px;
+}
+
+.panel {
+  width: min(90%, 550px);
+  margin: 25px auto;
+  padding: 25px;
+  background: #101a30;
+  border: 1px solid #174c69;
+  border-radius: 15px;
+  box-shadow: 0 0 30px #00eaff18;
+}
+
+button, select {
+  display: inline-block;
+  padding: 14px 25px;
+  margin: 8px;
+  background: #111f39;
+  color: white;
+  border: 2px solid #00eaff;
+  border-radius: 8px;
+  font-size: 16px;
+  cursor: pointer;
+  transition: 0.2s;
+}
+
+button:hover {
+  background: #00eaff;
+  color: #06101e;
+  box-shadow: 0 0 20px #00eaff;
+}
+
+button:active {
+  transform: scale(.97);
+}
+
+#gameScreen {
+  display: none;
+  width: min(96%, 950px);
+  margin: auto;
+}
+
+#score {
+  font-size: 42px;
+  font-weight: bold;
+  letter-spacing: 15px;
+  color: white;
+  text-shadow: 0 0 15px white;
+  margin: 15px;
+}
+
+#status {
+  color: #00eaff;
+  min-height: 25px;
+  font-size: 17px;
+  margin: 10px;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #030713;
+  border: 2px solid #00eaff;
+  border-radius: 10px;
+  box-shadow: 0 0 25px #00eaff44;
+  touch-action: none;
+}
+
+.controls {
+  color: #91a4c4;
+  line-height: 1.8;
+  font-size: 14px;
+  margin: 15px;
+}
+
+#gameOver {
+  display: none;
+  margin: 20px auto;
+}
+
+select {
+  min-width: 150px;
+}
+
+.hidden {
+  display: none !important;
+}
+
+</style>
+</head>
+
+<body>
+
+<h1>NEON PONG</h1>
+<div class="subtitle">THE CLASSIC ARCADE GAME</div>
+
+<!-- MAIN MENU -->
+
+<div id="menu">
+
+  <div class="panel">
+
+    <h2>CHOOSE YOUR GAME</h2>
+
+    <button onclick="startGame('computer')">
+      PLAY COMPUTER
+    </button>
+
+    <br>
+
+    <button onclick="startGame('local')">
+      TWO PLAYER
+    </button>
+
+    <br><br>
+
+    <label for="difficulty">COMPUTER DIFFICULTY</label>
+    <br>
+
+    <select id="difficulty">
+      <option value="3">Easy</option>
+      <option value="5" selected>Normal</option>
+      <option value="8">Hard</option>
+    </select>
+
+    <br>
+
+    <label for="winningScore">POINTS TO WIN</label>
+    <br>
+
+    <select id="winningScore">
+      <option value="3">3 Points</option>
+      <option value="5" selected>5 Points</option>
+      <option value="10">10 Points</option>
+      <option value="15">15 Points</option>
+    </select>
+
+  </div>
+
+</div>
+
+<!-- GAME SCREEN -->
+
+<div id="gameScreen">
+
+  <div id="status">GAME STARTING</div>
+
+  <div id="score">0 : 0</div>
+
+  <canvas id="canvas" width="900" height="500"></canvas>
+
+  <div class="controls" id="controls">
+    PLAYER 1: W / S
+    <br>
+    PLAYER 2: UP / DOWN ARROWS
+  </div>
+
+  <div id="gameOver">
+    <h2 id="winner"></h2>
+    <button onclick="rematch()">PLAY AGAIN</button>
+    <button onclick="backToMenu()">MAIN MENU</button>
+  </div>
+
+  <button id="pauseButton" onclick="togglePause()">PAUSE</button>
+  <button onclick="backToMenu()">QUIT GAME</button>
+
+</div>
+
+<script>
+
+// ======================================
+// CANVAS
+// ======================================
+
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+
+const W = canvas.width;
+const H = canvas.height;
+
+// ======================================
+// GAME SETTINGS
+// ======================================
+
+const paddleWidth = 14;
+const paddleHeight = 100;
+const ballRadius = 10;
+
+let leftY = H / 2 - paddleHeight / 2;
+let rightY = H / 2 - paddleHeight / 2;
+
+let ballX = W / 2;
+let ballY = H / 2;
+
+let ballVX = 6;
+let ballVY = 3;
+
+let leftScore = 0;
+let rightScore = 0;
+
+let winningScore = 5;
+let aiSpeed = 5;
+
+let gameMode = "computer";
+
+let running = false;
+let paused = false;
+let gameEnded = false;
+
+let animationFrame;
+let lastTime = 0;
+
+let keys = {};
+
+let touchLeft = null;
+let touchRight = null;
+
+// ======================================
+// MENU
+// ======================================
+
+function startGame(mode) {
+
+  cancelAnimationFrame(animationFrame);
+
+  gameMode = mode;
+
+  leftScore = 0;
+  rightScore = 0;
+
+  leftY = H / 2 - paddleHeight / 2;
+  rightY = H / 2 - paddleHeight / 2;
+
+  winningScore = Number(
+    document.getElementById("winningScore").value
+  );
+
+  aiSpeed = Number(
+    document.getElementById("difficulty").value
+  );
+
+  running = true;
+  paused = false;
+  gameEnded = false;
+
+  document.getElementById("menu").style.display = "none";
+  document.getElementById("gameScreen").style.display = "block";
+  document.getElementById("gameOver").style.display = "none";
+
+  document.getElementById("pauseButton").textContent = "PAUSE";
+
+  if (mode === "computer") {
+    document.getElementById("status").textContent =
+      "YOU VS COMPUTER";
+
+    document.getElementById("controls").innerHTML =
+      "MOVE: W / S OR UP / DOWN ARROWS<br>" +
+      "MOUSE OR TOUCH ALSO WORKS";
+  } else {
+    document.getElementById("status").textContent =
+      "LOCAL TWO PLAYER";
+
+    document.getElementById("controls").innerHTML =
+      "PLAYER 1: W / S<br>" +
+      "PLAYER 2: UP / DOWN ARROWS<br>" +
+      "TOUCH: MOVE ON YOUR SIDE OF THE SCREEN";
+  }
+
+  resetBall(Math.random() < 0.5 ? -1 : 1);
+
+  updateScore();
+
+  lastTime = performance.now();
+
+  animationFrame = requestAnimationFrame(gameLoop);
+}
+
+// ======================================
+// BALL RESET
+// ======================================
+
+function resetBall(direction) {
+
+  ballX = W / 2;
+  ballY = H / 2;
+
+  ballVX = 6 * direction;
+
+  ballVY = (Math.random() - 0.5) * 7;
+
+}
+
+// ======================================
+// GAME LOOP
+// ======================================
+
+function gameLoop(timestamp) {
+
+  if (!running) return;
+
+  let delta = Math.min((timestamp - lastTime) / 16.667, 2);
+
+  lastTime = timestamp;
+
+  if (!paused && !gameEnded) {
+
+    updatePlayers(delta);
+    updateBall(delta);
+
+  }
+
+  drawGame();
+
+  animationFrame = requestAnimationFrame(gameLoop);
+}
+
+// ======================================
+// PLAYER MOVEMENT
+// ======================================
+
+function updatePlayers(delta) {
+
+  const speed = 8 * delta;
+
+  // Player 1
+
+  if (keys["w"]) leftY -= speed;
+  if (keys["s"]) leftY += speed;
+
+  if (gameMode === "computer") {
+
+    if (keys["arrowup"]) leftY -= speed;
+    if (keys["arrowdown"]) leftY += speed;
+
+    // Computer AI
+
+    let target = ballY - paddleHeight / 2;
+
+    let difference = target - rightY;
+
+    let movement = aiSpeed * delta;
+
+    if (Math.abs(difference) > 8) {
+      rightY += Math.sign(difference) *
+        Math.min(Math.abs(difference), movement);
+    }
+
+  } else {
+
+    // Player 2
+
+    if (keys["arrowup"]) rightY -= speed;
+    if (keys["arrowdown"]) rightY += speed;
+
+  }
+
+  leftY = Math.max(0, Math.min(H - paddleHeight, leftY));
+  rightY = Math.max(0, Math.min(H - paddleHeight, rightY));
+
+  // Touch controls
+
+  if (touchLeft !== null) {
+    leftY = Math.max(0, Math.min(
+      H - paddleHeight,
+      touchLeft - paddleHeight / 2
+    ));
+  }
+
+  if (touchRight !== null) {
+    rightY = Math.max(0, Math.min(
+      H - paddleHeight,
+      touchRight - paddleHeight / 2
+    ));
+  }
+
+}
+
+// ======================================
+// BALL PHYSICS
+// ======================================
+
+function updateBall(delta) {
+
+  ballX += ballVX * delta;
+  ballY += ballVY * delta;
+
+  // Top and bottom walls
+
+  if (ballY - ballRadius <= 0) {
+    ballY = ballRadius;
+    ballVY = Math.abs(ballVY);
+  }
+
+  if (ballY + ballRadius >= H) {
+    ballY = H - ballRadius;
+    ballVY = -Math.abs(ballVY);
+  }
+
+  // Left paddle collision
+
+  if (
+    ballVX < 0 &&
+    ballX - ballRadius <= 15 + paddleWidth &&
+    ballX > 15 &&
+    ballY + ballRadius >= leftY &&
+    ballY - ballRadius <= leftY + paddleHeight
+  ) {
+
+    ballX = 15 + paddleWidth + ballRadius;
+
+    bouncePaddle(leftY, 1);
+
+  }
+
+  // Right paddle collision
+
+  if (
+    ballVX > 0 &&
+    ballX + ballRadius >= W - 29 &&
+    ballX < W - 15 &&
+    ballY + ballRadius >= rightY &&
+    ballY - ballRadius <= rightY + paddleHeight
+  ) {
+
+    ballX = W - 29 - ballRadius;
+
+    bouncePaddle(rightY, -1);
+
+  }
+
+  // Scoring
+
+  if (ballX < 0) {
+    rightScore++;
+    pointScored(-1);
+  }
+
+  if (ballX > W) {
+    leftScore++;
+    pointScored(1);
+  }
+
+}
+
+// ======================================
+// PADDLE BOUNCING
+// ======================================
+
+function bouncePaddle(paddleY, direction) {
+
+  let hitPosition =
+    (ballY - (paddleY + paddleHeight / 2)) /
+    (paddleHeight / 2);
+
+  ballVX = Math.abs(ballVX) * direction * 1.04;
+
+  ballVY = hitPosition * 7;
+
+  ballVX = Math.max(-12, Math.min(12, ballVX));
+  ballVY = Math.max(-10, Math.min(10, ballVY));
+
+}
+
+// ======================================
+// SCORING
+// ======================================
+
+function pointScored(direction) {
+
+  updateScore();
+
+  if (leftScore >= winningScore ||
+      rightScore >= winningScore) {
+
+    endGame();
+    return;
+
+  }
+
+  resetBall(direction);
+
+}
+
+function updateScore() {
+
+  document.getElementById("score").textContent =
+    leftScore + " : " + rightScore;
+
+}
+
+// ======================================
+// DRAWING
+// ======================================
+
+function drawGame() {
+
+  ctx.clearRect(0, 0, W, H);
+
+  // Background
+
+  ctx.fillStyle = "#030713";
+  ctx.fillRect(0, 0, W, H);
+
+  // Center line
+
+  ctx.setLineDash([12, 15]);
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = "#ffffff40";
+
+  ctx.beginPath();
+  ctx.moveTo(W / 2, 0);
+  ctx.lineTo(W / 2, H);
+  ctx.stroke();
+
+  ctx.setLineDash([]);
+
+  // Center circle
+
+  ctx.strokeStyle = "#ffffff30";
+  ctx.lineWidth = 3;
+
+  ctx.beginPath();
+  ctx.arc(W / 2, H / 2, 65, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Left paddle
+
+  ctx.shadowBlur = 25;
+  ctx.shadowColor = "#00f7ff";
+  ctx.fillStyle = "#00f7ff";
+
+  ctx.fillRect(15, leftY, paddleWidth, paddleHeight);
+
+  // Right paddle
+
+  ctx.shadowColor = "#ff00e6";
+  ctx.fillStyle = "#ff00e6";
+
+  ctx.fillRect(W - 29, rightY, paddleWidth, paddleHeight);
+
+  // Ball
+
+  ctx.shadowColor = "#ffffff";
+  ctx.shadowBlur = 30;
+  ctx.fillStyle = "white";
+
+  ctx.beginPath();
+  ctx.arc(ballX, ballY, ballRadius, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.shadowBlur = 0;
+
+  // Player labels
+
+  ctx.font = "16px Arial";
+  ctx.fillStyle = "#00f7ff";
+  ctx.textAlign = "center";
+
+  ctx.fillText("PLAYER 1", 100, 30);
+
+  ctx.fillStyle = "#ff00e6";
+
+  ctx.fillText(
+    gameMode === "computer" ? "COMPUTER" : "PLAYER 2",
+    W - 100,
+    30
+  );
+
+  // Pause overlay
+
+  if (paused) {
+
+    ctx.fillStyle = "#000000bb";
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.fillStyle = "#00f7ff";
+    ctx.font = "bold 55px Arial";
+
+    ctx.textAlign = "center";
+
+    ctx.fillText("PAUSED", W / 2, H / 2);
+
+  }
+
+}
+
+// ======================================
+// END GAME
+// ======================================
+
+function endGame() {
+
+  gameEnded = true;
+
+  const playerWon = leftScore > rightScore;
+
+  let message;
+
+  if (gameMode === "computer") {
+
+    message = playerWon
+      ? "YOU WIN!"
+      : "COMPUTER WINS!";
+
+  } else {
+
+    message = playerWon
+      ? "PLAYER 1 WINS!"
+      : "PLAYER 2 WINS!";
+
+  }
+
+  document.getElementById("winner").textContent = message;
+
+  document.getElementById("gameOver").style.display = "block";
+
+  document.getElementById("status").textContent = "GAME OVER";
+
+}
+
+// ======================================
+// PAUSE
+// ======================================
+
+function togglePause() {
+
+  if (gameEnded || !running) return;
+
+  paused = !paused;
+
+  document.getElementById("pauseButton").textContent =
+    paused ? "RESUME" : "PAUSE";
+
+}
+
+// ======================================
+// KEYBOARD
+// ======================================
+
+document.addEventListener("keydown", event => {
+
+  let key = event.key.toLowerCase();
+
+  if ([
+    "arrowup",
+    "arrowdown",
+    " "
+  ].includes(key)) {
+    event.preventDefault();
+  }
+
+  keys[key] = true;
+
+});
+
+document.addEventListener("keyup", event => {
+
+  keys[event.key.toLowerCase()] = false;
+
+});
+
+// ======================================
+// MOUSE AND TOUCH
+// ======================================
+
+function handlePointer(event) {
+
+  if (!running || paused || gameEnded) return;
+
+  const rect = canvas.getBoundingClientRect();
+
+  const x = (event.clientX - rect.left) *
+    (W / rect.width);
+
+  const y = (event.clientY - rect.top) *
+    (H / rect.height);
+
+  if (gameMode === "computer") {
+
+    leftY = Math.max(
+      0,
+      Math.min(H - paddleHeight, y - paddleHeight / 2)
+    );
+
+  } else {
+
+    if (x < W / 2) {
+
+      touchLeft = y;
+
+    } else {
+
+      touchRight = y;
+
+    }
+
+  }
+
+}
+
+canvas.addEventListener("pointerdown", event => {
+
+  canvas.setPointerCapture(event.pointerId);
+  handlePointer(event);
+
+});
+
+canvas.addEventListener("pointermove", event => {
+
+  if (event.buttons || event.pointerType === "touch") {
+    handlePointer(event);
+  }
+
+});
+
+canvas.addEventListener("pointerup", event => {
+
+  touchLeft = null;
+  touchRight = null;
+
+});
+
+canvas.addEventListener("pointercancel", () => {
+
+  touchLeft = null;
+  touchRight = null;
+
+});
+
+// ======================================
+// REMATCH
+// ======================================
+
+function rematch() {
+
+  startGame(gameMode);
+
+}
+
+// ======================================
+// RETURN TO MENU
+// ======================================
+
+function backToMenu() {
+
+  running = false;
+
+  cancelAnimationFrame(animationFrame);
+
+  keys = {};
+
+  touchLeft = null;
+  touchRight = null;
+
+  document.getElementById("gameScreen").style.display = "none";
+
+  document.getElementById("menu").style.display = "block";
+
+}
+
+</script>
+
+</body>
+</html>
